@@ -511,6 +511,33 @@ async function api(request: Request, env: Env, url: URL, ctx?: ExecutionContext)
   fail(404, 'not_found', 'API endpoint not found.');
 }
 
+// Embed probe (test-only, no auth, no database, no secrets):
+// GET /embed-test returns pure static HTML with no JavaScript.
+// GET /embed-test-js returns the same page loading a tiny same-origin
+// script (/embed-test.js) that writes "JS OK". The script is an external
+// file because the Worker's global CSP is script-src 'self' (no
+// 'unsafe-inline'), so an inline script would be blocked by the app's own
+// CSP — exactly like the main app, which loads /app.js the same way.
+const EMBED_PROBE_BUILD = 'embed-probe-2026-12-02';
+const EMBED_PROBE_GENERATED = '2026-12-02T13:53:44Z';
+function embedProbePage(withJs: boolean): Response {
+  const script = withJs ? '  <script type="module" src="/embed-test.js"></script>\n' : '';
+  const jsLine = withJs ? '  <p id="js-status">JS NOT RUN</p>\n' : '';
+  return new Response(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Embed Probe — ${withJs ? 'JS' : 'Static'}</title>
+${script}</head>
+<body>
+<h1>STATIC EMBED OK</h1>
+${jsLine}<p>build: ${EMBED_PROBE_BUILD}</p>
+<p>generated: ${EMBED_PROBE_GENERATED}</p>
+</body>
+</html>
+`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const requestId = crypto.randomUUID();
@@ -519,6 +546,8 @@ export default {
       const url = new URL(request.url);
       if (url.pathname === '/api/v1' || url.pathname.startsWith('/api/v1/')) response = await api(request, env, url, ctx);
       else if (url.pathname.startsWith('/api/')) response = json({ error: { code: 'not_found', message: 'Use /api/v1.', request_id: requestId } }, 404);
+      else if (url.pathname === '/embed-test' && request.method === 'GET') response = embedProbePage(false);
+      else if (url.pathname === '/embed-test-js' && request.method === 'GET') response = embedProbePage(true);
       else response = await env.ASSETS.fetch(request);
     } catch (error) {
       if (error instanceof IdempotencyConflict) response = json({ error: { code: 'idempotency_conflict', message: 'This key was used for a different request.', request_id: requestId } }, 409);
