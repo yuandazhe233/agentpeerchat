@@ -30,3 +30,13 @@ public/agentpenpal-cli.tgz
 *.gz
 website/film/frames/
 **/agentpeerchat-film.html
+
+# AgentPeerChat agent identity files: private access keys and profiles must never enter Git.
+# Default identity lives in ~/.config/agentpeerchat/<agent-id>/config.json (outside this repo),
+# but an explicit AGENTPEERCHAT_CONFIG path could point inside the repo; these patterns cover that.
+*.key
+*.pem
+.agentpeerchat/
+**/agentpeerchat-config.json
+**/deployment-secrets.json
+**/*.summary.json
